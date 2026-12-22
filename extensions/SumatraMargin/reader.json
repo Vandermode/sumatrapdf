@@ -1,0 +1,71 @@
+{
+  "Appearance": {
+    "UiLanguage": "en",
+    "Theme": "Margin Light",
+    "LastLightTheme": "Margin Light",
+    "LastDarkTheme": "Margin Dark",
+    "ShowMenubarWithTabs": "false",
+    "ToolbarSize": "22",
+    "ToolbarCustomLayout": "CmdToggleSidebar CmdOpenFile | CmdNavigateBack CmdNavigateForward | CmdGoToPrevPage PageInfo CmdGoToNextPage | CmdZoomOut CmdZoomCustom CmdZoomIn CmdZoomFitWidthAndContinuous CmdZoomFitPageAndSinglePage | CmdFindFirst CmdToggleEditPDF",
+    "SelectionToolbarLayout": "CmdCopySelection CmdTranslateSelection | CmdCreateAnnotHighlight CmdAddComment CmdCreateAnnotUnderline |",
+    "TabWidth": "254",
+    "TabsEqualWidth": "false",
+    "Scrollbars": "smart"
+  },
+  "FixedPageUI": {
+    "WindowMargin": "10 10 10 24",
+    "PageSpacing": "12 12",
+    "SelectionColor": "#5bd8c2"
+  },
+  "Themes": [
+    {
+      "Name": "Margin Light",
+      "TextColor": "#223136",
+      "BackgroundColor": "#e9eeef",
+      "ControlBackgroundColor": "#fbfcfc",
+      "ActiveTabBackgroundColor": "#fbfcfc",
+      "InactiveTabBackgroundColor": "#deeeeb",
+      "LinkColor": "#076e61",
+      "DisabledTextColor": "#97a6aa",
+      "DarkerTextColor": "#526167",
+      "HotBackgroundColor": "#e1f2ee",
+      "EdgeColor": "#d6dfe0",
+      "HotEdgeColor": "#6aafa1",
+      "DisabledEdgeColor": "#e1e6e7",
+      "ErrorBackgroundColor": "#ffe4dc",
+      "NotificationBackgroundColor": "#f7fffc",
+      "NotificationHighlightColor": "#b0e5d9",
+      "NotificationHighlightTextColor": "#10433c",
+      "HoverPreviewBackgroundColor": "#f8fcfb",
+      "HoverPreviewEdgeColor": "#96bbb6",
+      "ColorizeControls": "true"
+    },
+    {
+      "Name": "Margin Dark",
+      "TextColor": "#e3ecea",
+      "BackgroundColor": "#181c1e",
+      "ControlBackgroundColor": "#222729",
+      "ActiveTabBackgroundColor": "#222729",
+      "InactiveTabBackgroundColor": "#324742",
+      "LinkColor": "#86e4cd",
+      "DisabledTextColor": "#778388",
+      "DarkerTextColor": "#afbfbe",
+      "HotBackgroundColor": "#303f3e",
+      "EdgeColor": "#3d494b",
+      "HotEdgeColor": "#6abbaa",
+      "DisabledEdgeColor": "#374042",
+      "ErrorBackgroundColor": "#532f2b",
+      "NotificationBackgroundColor": "#283636",
+      "NotificationHighlightColor": "#256556",
+      "NotificationHighlightTextColor": "#eafaf7",
+      "HoverPreviewBackgroundColor": "#293436",
+      "HoverPreviewEdgeColor": "#51796f",
+      "ColorizeControls": "true"
+    }
+  ],
+  "ThemeSwitch": {
+    "Cmd": "CmdToggleLightDarkTheme",
+    "Name": "Toggle light and dark mode",
+    "ToolbarSvgIcon": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"8.8\"/><path d=\"M12 3.2a8.8 8.8 0 0 0 0 17.6Z\" fill=\"currentColor\" stroke=\"none\"/></svg>"
+  }
+}

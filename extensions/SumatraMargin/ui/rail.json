@@ -1,0 +1,23 @@
+{
+  "spacing": 12,
+  "length": 7,
+  "activeLength": 13,
+  "thickness": 2,
+  "top": 28,
+  "hoverDelay": 190,
+  "preview": true,
+  "light": {
+    "background": "#e9eeef",
+    "past": "#adb9bb",
+    "upcoming": "#8b999c",
+    "active": "#283a3e",
+    "hover": "#127c6a"
+  },
+  "dark": {
+    "background": "#181c1e",
+    "past": "#515c5f",
+    "upcoming": "#829092",
+    "active": "#eeeef0",
+    "hover": "#81dfc8"
+  }
+}
