@@ -46,8 +46,15 @@ namespace MarginReader {
         }
     }
     public bool Ask(bool selection,Action<string> reply){
+        return Query(selection?"[GetSelection()]":"[GetFileState()]",reply);
+    }
+    public bool AskHover(Action<string> reply){
+        // Both values must come from the same active tab on the reader thread.
+        return Query("[GetMousePos()][GetFileState()]",reply);
+    }
+    private bool Query(string item,Action<string> reply){
         if(!Free || Native.Pid(frame)!=pid)return false;
-        request=GlobalAddAtom(selection?"[GetSelection()]":"[GetFileState()]");
+        request=GlobalAddAtom(item);
         if(request==0)return false;
         receive=reply;started=DateTime.UtcNow;
         if(Native.PostMessage(frame,Request,Handle,Pair(UnicodeText,request)))return true;

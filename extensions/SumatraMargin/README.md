@@ -1,8 +1,22 @@
 # SumatraMargin for Windows
 
-Read a PDF in SumatraPDF, preview linked figures in place and add selected passages to a Codex conversation. The companion runs alongside the installed reader. SumatraPDF itself handles figure previews.
+Read a PDF in SumatraPDF, preview linked figures in place and add selected passages to a Codex conversation. The companion runs alongside the installed reader.
 
-## Try the figure preview on its own
+## Preview just the linked figure
+
+![Figure 1.3 shown by itself in the companion](examples/Focused-figure.png)
+
+After [installing the companion](#install-the-companion), open a PDF and use **Pages**, **Ask Codex** or **Add to chat** once to start it. You can also start the reader directly with the companion by opening a shortcut to `Margin.exe --reader`. No sign-in is needed for figure previews. The companion exits with its reader and does not install a startup service.
+
+Open the [sample](examples/Figure-hover.pdf) in SumatraPDF. Pause over the blue **1.3** or **1.4** on the first page. The card appears above or below the link. Move onto the card to keep it open and use **Ctrl+wheel** over the card to change its size. Move away to dismiss it. Clicking the original link still jumps to its destination.
+
+The companion checks a link only while the reader has focus. It requests page coordinates over local DDE and runs the installed SumatraPDF tool on the PDF. The renderer matches the reference to a numbered caption and looks for image, vector and label boundaries in the same column. It renders the crop directly to memory. It keeps one result for reuse. No screenshot, clipboard, AI request, or network connection is involved.
+
+This works best on ordinary local PDFs with internal links, searchable figure numbers and distinct captions. The layout rules are approximate. Missing captions, encrypted files, scans, remote drives and some tightly packed layouts can fall back to the built-in preview, which can show nearby content. Other internal links retain their normal behavior.
+
+The native citation setting must be enabled. When the companion is absent, SumatraPDF uses the built-in preview below.
+
+## Try the built-in preview on its own
 
 In SumatraPDF 3.7, press **Ctrl+K**, search for **Toggle Citation Hover Preview** and turn it on. Or run the following from this directory in PowerShell after opening the installed reader once.
 
@@ -29,6 +43,7 @@ Open SumatraPDF once so it creates its settings. In this directory, run the foll
 ```powershell
 .\build.ps1
 .\tests\Registration.ps1
+.\tests\Figures.ps1
 .\Install.ps1
 ```
 
@@ -64,6 +79,9 @@ The CLI runs in read-only mode. [Codex handles conversation history](https://dev
 
 Edit files in the installed directory to change a running instance.
 
+- `ui/figures.json` changes the card on the next hover after a short reload. Set `display` to `label` for a small figure number, `image` for the image alone, or `caption` to include the original caption. Width, height and gap are logical pixels. Delay is in milliseconds. Set `enabled` to `false` to leave every link to SumatraPDF.
+- `ui/figure-preview.js` contains the local layout and cropping rules. The reader loads the script on demand. Only run a copy you trust.
+
 - `ui/rail.json` controls marker size, spacing, colors, hover delay and thumbnail visibility. This delay affects only the page markers.
 - `ui/margin.css` reloads in place. Changes to `ui/index.html` or `ui/margin.js` reload when idle and preserve the draft and quotations.
 - `reader.json` contains the native themes and toolbar layout. After editing, run `.\Integrate.ps1 -Mode ApplyStyle` from the **installed** directory.
@@ -95,3 +113,5 @@ Settings updates create local backups under `%LOCALAPPDATA%\SumatraPDF-Backups`.
 `Restore-Dependencies.ps1` downloads Microsoft.Web.WebView2 1.0.4402.50 from NuGet, plus markdown-it 14.1.1 and KaTeX 0.16.22 from npm. Licenses and notices are restored alongside the dependencies. To use a previously verified cache, run `.\Restore-Dependencies.ps1 -Offline -CacheDir .\out\packages`.
 
 `tests/Registration.ps1` exercises a private settings file for each encoding. It checks the citation toggle, preservation of an existing delay, repeated registration, independent command removal, theme restoration and byte-for-byte recovery. The [sample PDF](examples/Figure-hover.pdf) contains synthetic diagrams and no external links.
+
+`tests/Figures.ps1` checks the generated PNGs and crop boundaries against two synthetic documents, including side-by-side plots, stacked figures, several panels sharing one caption, raster images, vector art, labels, and negative controls.

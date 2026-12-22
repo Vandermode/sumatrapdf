@@ -166,6 +166,15 @@ namespace MarginReader {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException+=delegate(object sender,ThreadExceptionEventArgs e){Failure(e.Exception);Application.ExitThread();};
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+            if((args.Length==2 && args[0]=="--figures") || (args.Length==1 && args[0]=="--reader")){
+                int readerPid;
+                if(args[0]=="--reader")readerPid=FigureHover.OpenReader();
+                else if(!int.TryParse(args[1],out readerPid))return;
+                using(var figures=FigureHover.Attach(readerPid,true)){
+                    if(figures!=null)Application.Run();
+                }
+                return;
+            }
             IntPtr frame;Source start=Decode(args,out frame);
             if(start==null || !Native.IsWindow(frame) || Native.Title(frame)!=start.title)return;
             string name="SumatraMargin-Codex-"+Native.Pid(frame)+"-"+frame.ToInt64().ToString("X");
@@ -173,6 +182,7 @@ namespace MarginReader {
             using(var mutex=new Mutex(true,@"Local\"+name,out first)){
                 if(!first){if(!Forward(name,start))throw new IOException("Could not reach the open Codex panel.");return;}
                 Directory.CreateDirectory(Data);
+                using(var figures=FigureHover.Attach(Native.Pid(frame),false))
                 using(var panel=new Panel(frame)){
                     IntPtr unused=panel.Handle;
                     var listener=new Thread(new ThreadStart(delegate{Listen(name,panel);})){IsBackground=true};
