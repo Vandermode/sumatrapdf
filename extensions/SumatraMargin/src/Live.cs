@@ -91,7 +91,7 @@ namespace MarginReader {
         if(paletteDirty){paletteDirty=false;ReadPalette();}
         if(!ready || !Visible || waitingSnapshot)return;
         if(uiDirty){
-            if(jobs.Count>0)return;
+            if(jobs.Count>0 || reads.Count>0)return;
             uiDirty=cssDirty=false;waitingSnapshot=true;
             Post(new{type="saveState"});
         }else if(cssDirty){
@@ -102,7 +102,7 @@ namespace MarginReader {
         if(!waitingSnapshot)return;
         waitingSnapshot=false;
         if(state==null || state.Length>1500000 || stopping)return;
-        if(jobs.Count>0){if(!idle)uiDirty=true;return;}
+        if(jobs.Count>0 || reads.Count>0){if(!idle)uiDirty=true;return;}
         if(idle && (activeDocs.Count>0 || Visible))return;
         snapshot=state;ready=false;
         if(idle){
@@ -119,6 +119,8 @@ namespace MarginReader {
     }
     protected override void OnVisibleChanged(EventArgs e){
         base.OnVisibleChanged(e);
+        if(!Visible && pins!=null && !stopping)pins.Reset();
+        if(Visible)lastRead=DateTime.MinValue;
         if(stopping || !ready || view==null || view.CoreWebView2==null)return;
         try {
             var browser=view.CoreWebView2;
@@ -139,7 +141,7 @@ namespace MarginReader {
         if(activeDocs.Count!=0 || stopping || Visible || !ready)return;
         var version=++idleVersion;
         await Task.Delay(8000);
-        if(version!=idleVersion || stopping || Visible || jobs.Count!=0 || !ready || waitingSnapshot || activeDocs.Count!=0)return;
+        if(version!=idleVersion || stopping || Visible || jobs.Count!=0 || reads.Count!=0 || !ready || waitingSnapshot || activeDocs.Count!=0)return;
         waitingSnapshot=true;
         Post(new{type="saveState",idle=true});
     }

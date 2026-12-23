@@ -1,6 +1,20 @@
 # SumatraMargin for Windows
 
-Read a PDF in SumatraPDF, preview linked figures in place and add selected passages to a Codex conversation. The companion runs alongside the installed reader.
+Each PDF opens its own Codex conversation. Select a passage to ask about it, then return to it from your reading notes. The companion also previews linked figures alongside the installed reader.
+
+## Continue a reading thread
+
+1. Open a PDF and press **Ctrl+J** for **Ask Codex**. Sending your first question creates the default thread. Reopen the PDF and press **Ctrl+J** to pick up the same chat.
+2. Select text and press **Alt+Q** for **Add to chat**. You can add several passages before sending. Select **Show** on a sent quote to return to the source.
+3. Open **Notes** for questions grouped by the first page of each quotation. Questions without a quote appear under **General**. Select a question to see the answer. Use the arrows below an answer to step through the discussion.
+4. A teal dot on the left page scale opens the notes for that page. A speech bubble beside a matching passage opens its discussion. Turning a page normally leaves your chat position alone.
+5. Use **Open in Codex** to continue in the desktop app. The panel refreshes when you return. Use **… → Refresh from Codex** to pick up edits made elsewhere.
+
+![Reading notes grouped by page in the companion](examples/Reading-notes.png)
+
+**New chat** keeps previous threads and the unsent draft. Use **…** to switch back, **Link existing chat…** to paste a local Codex thread ID or a [desktop link](https://learn.chatgpt.com/docs/app/commands), and **Export Markdown…** to save the full current conversation with its quotations and a link to Codex. For sessions created before this feature, use **Link chat → Find earlier chats for this PDF**. This searches the companion's CLI working directory for the exact original file path. If the file has since moved, use the thread ID instead.
+
+The left scale uses PDF page positions. A quote that spans pages links to its beginning. The reader can flash the first matching text on that page. If text is repeated, split by a complex layout or unavailable in a scan, the result may be approximate or limited to the page. Passage bubbles use the reader's visible text ranges and only appear where there is room. The page scale still works without them.
 
 ## Preview just the linked figure
 
@@ -36,7 +50,7 @@ The [native setting](https://www.sumatrapdfreader.org/docs/Citation-hover-previe
 
 The companion targets **SumatraPDF 3.7.0.26039 x64** in `%ProgramFiles%\SumatraPDF`. Window detection and native command IDs are specific to that build. Review them before using a different build.
 
-You need Windows x64, PowerShell, the .NET Framework 4.x compiler, Windows `tar.exe` and the WebView2 runtime. For chat, sign in to the Codex CLI and make `codex.exe` available in `%USERPROFILE%\.codex\bin`, `%USERPROFILE%\.local\bin` or through the user variable `CODEX_CLI_PATH`.
+You need Windows x64, PowerShell, the .NET Framework 4.x compiler, Windows `tar.exe` and the WebView2 runtime. For chat, sign in to a Codex CLI with paginated app-server history support (tested with 0.177.3) and make `codex.exe` available in `%USERPROFILE%\.codex\bin`, `%USERPROFILE%\.local\bin` or through the user variable `CODEX_CLI_PATH`.
 
 Open SumatraPDF once so it creates its settings. In this directory, run the following commands.
 
@@ -44,6 +58,7 @@ Open SumatraPDF once so it creates its settings. In this directory, run the foll
 .\build.ps1
 .\tests\Registration.ps1
 .\tests\Figures.ps1
+.\tests\Threads.ps1
 .\Install.ps1
 ```
 
@@ -62,6 +77,7 @@ The installer protects an existing installation from accidental overwrite. If th
 | Review a quotation | Expand its page label, or remove it with × |
 | Choose model and reasoning effort | Use the controls under the message field |
 | Send or insert a line break | **Enter** or **Shift+Enter** |
+| Switch chats or export all notes | **…** beside **Open in Codex** |
 | Start a new conversation | **New chat** in the panel |
 | Close the panel | **Esc** in the panel or the close button |
 
@@ -71,9 +87,15 @@ The built-in **View > AI Chat** is separate. An existing window may retain its p
 
 ## What goes to Codex
 
-Adding a quotation never sends a question. On send, the companion supplies the question and quoted passages with their page numbers. The first turn includes an `@` reference to the original PDF path. The CLI can inspect the original document as needed. This does not upload every page as an API file input.
+Adding a quotation never sends a question. On send, the companion supplies the question and quoted passages with their page numbers. The first turn includes an `@` reference to the original PDF path. A new reference is supplied when the path changes or you link an existing session for the first time. The CLI can inspect the original document as needed. This does not upload every page as an API file input.
 
-The CLI runs in read-only mode. [Codex handles conversation history](https://developers.openai.com/codex/noninteractive/) through `codex exec resume`. The companion keeps a session ID for each PDF in the reader window. It does not extract PDF text for the model, index the document or add a custom system prompt. The CLI may send file paths, quotations and document content to the model provider. Closing the panel or starting a new chat does not delete CLI session records.
+Questions use [Codex CLI](https://learn.chatgpt.com/docs/non-interactive-mode) with a read-only sandbox and an explicit thread ID for follow-ups. No custom system prompt, document retrieval pipeline or replayed transcript is added. The CLI may send file paths, quotations and document content to the model provider.
+
+The [Codex app server](https://learn.chatgpt.com/docs/app-server) reads saved history on demand through a short-lived local process. The panel opens the newest 16 turns first. Notes and export can read older turns. Only user messages and assistant replies are shown. Opening the panel, paging through history and exporting notes do not submit questions.
+
+Links are stored in `%LOCALAPPDATA%\SumatraMargin\Current\Papers`, scoped to the local Codex home. The link files contain thread IDs, path hashes, timestamps and marked page numbers. A SHA-256 digest of the file contents allows byte-identical copies and renamed files to share a thread. A changed PDF gets a separate identity. Use **Link existing chat…** to reconnect a revised copy. The companion never writes annotations into the PDF.
+
+Codex owns the conversation and its retention. Closing the viewer discards unsent drafts. Deleting a thread in Codex can make its notes unavailable, so export important conversations. If a linked thread cannot be opened, the panel offers a refresh, a different link or an explicit new chat. It never silently replaces the saved association.
 
 ## Customize and undo
 
@@ -115,3 +137,5 @@ Settings updates create local backups under `%LOCALAPPDATA%\SumatraPDF-Backups`.
 `tests/Registration.ps1` exercises a private settings file for each encoding. It checks the citation toggle, preservation of an existing delay, repeated registration, independent command removal, theme restoration and byte-for-byte recovery. The [sample PDF](examples/Figure-hover.pdf) contains synthetic diagrams and no external links.
 
 `tests/Figures.ps1` checks the generated PNGs and crop boundaries against two synthetic documents, including side-by-side plots, stacked figures, several panels sharing one caption, raster images, vector art, labels, and negative controls.
+
+`tests/Threads.ps1` runs offline checks for file identity, cross-window locking, preserved links, quotation parsing and Markdown export. With Playwright installed, `node tests/Threads.cjs` checks the headless interface using synthetic messages. Set `CHROME_EXE` to use an existing Chromium executable.

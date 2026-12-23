@@ -11,7 +11,7 @@ namespace MarginReader {
  internal static class Agent {
     internal class UserError:Exception { public UserError(string msg):base(msg){} }
     static string User=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-    static string ModelHome=Environment.GetEnvironmentVariable("CODEX_HOME")??Path.Combine(User,".codex");
+    internal static readonly string ModelHome=Environment.GetEnvironmentVariable("CODEX_HOME")??Path.Combine(User,".codex");
     public static string Preferred(){
         try{
             foreach(string line in File.ReadLines(Path.Combine(ModelHome,"config.toml"))){
@@ -37,18 +37,18 @@ namespace MarginReader {
         if(result.Count==0){string id=Preferred();if(id!="")result.Add(id,id);}
         return result;
     }
-    static string Codex(){
+    internal static string Codex(){
         foreach(var path in new[]{Path.Combine(User,@".codex\bin\codex.exe"),Environment.GetEnvironmentVariable("CODEX_CLI_PATH",EnvironmentVariableTarget.User),Path.Combine(User,@".local\bin\codex.exe")}){
             if(!string.IsNullOrWhiteSpace(path) && Path.IsPathRooted(path) && Path.GetFileName(path).Equals("codex.exe",StringComparison.OrdinalIgnoreCase) && File.Exists(path))return path;
         }
         throw new UserError("Codex CLI was not found. Check CODEX_CLI_PATH.");
     }
-    static string Value(Dictionary<string,object> data,string property){
+    internal static string Value(Dictionary<string,object> data,string property){
         object value;
         if(data!=null && data.TryGetValue(property,out value))return value as string??"";
         return "";
     }
-    static Dictionary<string,object> Child(Dictionary<string,object> data,string prop){
+    internal static Dictionary<string,object> Child(Dictionary<string,object> data,string prop){
         object value;
         if(data!=null && data.TryGetValue(prop,out value))return value as Dictionary<string,object>;
         return null;
@@ -59,7 +59,7 @@ namespace MarginReader {
     }
     // Codex owns document reading, conversation history and compaction.
     // Only a PDF mention and the user's new message are supplied to a turn.
-    public static Reply Answer(string pdf,string prompt,string model,string effort,string session,CancellationToken ct,Action<string> progress){
+    public static Reply Answer(string pdf,string prompt,string model,string effort,string session,bool mention,CancellationToken ct,Action<string> progress,Action<string> started){
         ct.ThrowIfCancellationRequested();
         if(!File.Exists(pdf) || !pdf.EndsWith(".pdf",StringComparison.OrdinalIgnoreCase))throw new UserError("Reopen the PDF to reconnect it.");
         if(effort!="low" && effort!="medium" && effort!="high" && effort!="xhigh")effort="medium";
@@ -70,6 +70,7 @@ namespace MarginReader {
         }
         Guid id;
         bool resume=Guid.TryParseExact(session,"D",out id);
+        if(!resume && !String.IsNullOrEmpty(session))throw new UserError("Reconnect the Codex thread before sending.");
         if(resume)args+=" resume "+id.ToString("D");
         args+=" -";
         string dir=Path.Combine(Program.Data,"Session");
@@ -81,11 +82,13 @@ namespace MarginReader {
         si.EnvironmentVariables.Remove("CODEX_INTERNAL_ORIGINATOR_OVERRIDE");
         using(var p=new Process{StartInfo=si}){
             if(!p.Start())throw new UserError("Codex could not start.");
+            Task output=null;
             try{
                 var log=p.StandardError.ReadToEndAsync();
                 string error="",answer="",thread=resume?session:"";
-                bool failed=false;
-                var output=Task.Run(delegate{
+                bool failed=false,linked=false;
+                Exception linkError=null;
+                output=Task.Run(delegate{
                     string line;
                     var codec=Program.Json();
                     while((line=p.StandardOutput.ReadLine())!=null){
@@ -95,7 +98,11 @@ namespace MarginReader {
                         string type=Value(evt,"type");
                         if(type=="thread.started"){
                             Guid parsed;
-                            if(Guid.TryParse(Value(evt,"thread_id"),out parsed))thread=parsed.ToString("D");
+                            if(!linked && Guid.TryParse(Value(evt,"thread_id"),out parsed)){
+                                thread=parsed.ToString("D");
+                                if(resume && thread!=session)linkError=new UserError("Codex returned a different thread. The previous link was kept.");
+                                else try{started(thread);linked=true;}catch(Exception exc){linkError=exc;}
+                            }
                         }
                         if(type=="turn.failed"){failed=true;error=Value(Child(evt,"error"),"message");}
                         if(type=="error")error=Value(evt,"message");
@@ -110,7 +117,7 @@ namespace MarginReader {
                 var writer=Task.Run(delegate{
                     try{
                         using(var stream=p.StandardInput.BaseStream){
-                            var bytes=Encoding.UTF8.GetBytes((resume?"":"@"+pdf+"\n\n")+prompt);
+                            var bytes=Encoding.UTF8.GetBytes((resume && !mention?"":"@"+pdf+"\n\n")+prompt);
                             stream.Write(bytes,0,bytes.Length);stream.Flush();
                         }
                     }catch(IOException){}catch(ObjectDisposedException){}
@@ -118,13 +125,22 @@ namespace MarginReader {
                 while(!p.WaitForExit(120))ct.ThrowIfCancellationRequested();
                 ct.ThrowIfCancellationRequested();
                 if(!Task.WaitAll(new Task[]{output,writer,log},8000))throw new UserError("Codex did not finish returning its response.");
+                if(linkError!=null)throw linkError;
+                if(!linked && !failed && p.ExitCode==0)throw new UserError("Codex returned no thread ID. Reconnect the chat before continuing.");
                 if(failed || p.ExitCode!=0 || String.IsNullOrWhiteSpace(answer)){
                     if(error.Contains("no rollout found"))throw new UserError("Codex could not find this session. Start a new chat to continue.");
                     if(error.Contains("429") || error.ToLowerInvariant().Contains("usage limit"))throw new UserError("Codex usage limit reached. Try a different model or wait and retry.");
                     throw new UserError("Codex could not finish this request. Check your CLI login, model and network.");
                 }
                 return new Reply{session=thread,text=answer};
-            }finally{try{if(!p.HasExited){p.Kill();p.WaitForExit(3000);}}catch{}}
+            }finally{
+                try{if(!p.HasExited){p.Kill();p.WaitForExit(3000);}}catch{}
+                // Do not release the PDF lock while the thread-started callback is saving its ID.
+                if(output!=null && !output.IsCompleted){
+                    try{p.StandardOutput.Close();}catch{}
+                    try{output.Wait();}catch{}
+                }
+            }
         }
     }
  }

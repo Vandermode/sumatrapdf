@@ -28,7 +28,6 @@ namespace MarginReader {
     readonly HashSet<string> activeDocs=new HashSet<string>();
     readonly Queue<object> pending=new Queue<object>();
     readonly Dictionary<string,CancellationTokenSource> jobs=new Dictionary<string,CancellationTokenSource>();
-    readonly Dictionary<string,string> sessions=new Dictionary<string,string>();
     PageRail rail;
     bool useRail=true,watching;
     Source current;
@@ -61,20 +60,22 @@ namespace MarginReader {
         if(!IsHost() || src.title!=Native.Title(frame))return;
         if(!watching){Watch();watching=true;}
         if(src.pagesOnly)useRail=rail==null || !useRail;
-        if(useRail && rail==null)rail=new PageRail(frame);
-        if(!useRail && rail!=null)rail.ClearDocument();
+        if(useRail && rail==null){rail=new PageRail(frame);rail.NotesClicked=OpenNotes;}
+        if(!useRail && rail!=null){rail.ClearDocument();railPath="";}
         tracker.Interval=useRail||active?110:900;
         lastRead=DateTime.MinValue;
         if(src.pagesOnly){Follow();return;}
         idleVersion++;
         bool oversized=src.quote.Length>96000;
         if(oversized)src.quote="";
+        bool reopen=!activeDocs.Contains(src.key) || !Visible;
+        if(pins!=null && current!=null && current.key!=src.key)pins.Reset();
         current=src;
         sources[src.key]=new Source{key=src.key,file=src.file,page=src.page,title=src.title,quote=""};
         byTitle[src.title]=src.key;lastTitle=src.title;
         active=true; requested=true;
         activeDocs.Add(src.key);
-        Post(new {type="source",id=src.key,file=Path.GetFileName(src.file),page=src.page,first=src.first,last=src.last,quote=src.quote,oversized=oversized});
+        Post(new {type="source",id=src.key,file=Path.GetFileName(src.file),page=src.page,first=src.first,last=src.last,quote=src.quote,oversized=oversized,reopen=reopen});
         src.quote="";
         if(view==null){AddBrowser();InitializeBrowser();}
         slot=Native.FindPanel(frame);detached=false;
@@ -89,9 +90,10 @@ namespace MarginReader {
         if(stopping)return;
         if(!IsHost()){Shutdown();return;}
         if(!Native.IsWindowVisible(frame) || Native.IsIconic(frame)){if(Visible)Hide();if(rail!=null)rail.SuspendRail();return;}
+        if(pins!=null)pins.Tick();
         var title=Native.Title(frame);
         if(title!=lastTitle){
-            lastTitle=title;attach=false;requested=false;
+            lastTitle=title;attach=false;requested=false;railPath="";if(pins!=null)pins.Reset();
             if(rail!=null)rail.ClearDocument();
             lastRead=DateTime.MinValue;
             string k;
@@ -103,6 +105,7 @@ namespace MarginReader {
             slot=IntPtr.Zero;
         }
         TrackDocument(title);
+        CheckCodexReturn();
         if(!active || !IsCurrent(title)){if(Visible)Hide();return;}
         if(slot==IntPtr.Zero || !Native.IsWindowVisible(slot) || Native.Pid(slot)!=pid || Native.GetParent(slot)!=frame)slot=Native.FindPanel(frame);
         Rectangle rect;
@@ -133,7 +136,7 @@ namespace MarginReader {
         }
     }
     void TrackDocument(string title){
-        if(!knownVersion || (!active && !useRail))return;
+        if(!knownVersion || (!active && !useRail && activeDocs.Count==0))return;
         if(title.IndexOf(".pdf",StringComparison.OrdinalIgnoreCase)<0){
             if(rail!=null)rail.SuspendRail();
             return;
@@ -161,13 +164,25 @@ namespace MarginReader {
                 if(!m.Success || !int.TryParse(m.Groups[1].Value,out page) || !int.TryParse(m.Groups[2].Value,out n) || page<1 || page>n)return;
                 if(rail!=null && useRail){
                     rail.UpdatePage(path,title,page,n);
+                    TrackNotes(path);
                     rail.Place(title,currentPalette=="dark");
                 }
-                if(current==null || !active || !IsCurrent(title))return;
+                if(current==null)return;
                 if(!String.Equals(path,current.file,StringComparison.OrdinalIgnoreCase)){
-                    if(Native.GetForegroundWindow()==frame){active=false;Hide();}
+                    string key=Source.Digest(path);
+                    if(activeDocs.Contains(key) && sources.ContainsKey(key)){
+                        current=sources[key];current.title=title;byTitle[title]=key;
+                        active=true;detached=false;slot=IntPtr.Zero;
+                        if(pins!=null)pins.Reset();
+                        Post(new{type="switch",id=key});
+                    }else if(Native.GetForegroundWindow()==frame && active && IsCurrent(title)){
+                        active=false;Hide();
+                    }
                     return;
                 }
+                if(!active && activeDocs.Contains(current.key) && IsCurrent(title))active=true;
+                if(!active || !IsCurrent(title))return;
+                UpdatePins(path,page,msg);
                 if(page==current.page)return;
                 current.page=page;sources[current.key].page=page;
                 Post(new{type="page",id=current.key,page=page});
@@ -190,8 +205,10 @@ namespace MarginReader {
         stopping=true;tracker.Stop();tracker.Dispose();
         Unwatch();
         if(rail!=null)rail.Dispose();
+        if(pins!=null)pins.Dispose();
         if(reader!=null)reader.Dispose();
         foreach(var c in jobs.Values)c.Cancel();
+        foreach(var c in reads.Values)c.Cancel();
         Hide();if(view!=null)view.Dispose();Application.ExitThread();
     }
     async void InitializeBrowser(){
@@ -220,10 +237,13 @@ namespace MarginReader {
     void Post(object msg){
         if(stopping)return;
         if(!ready){pending.Enqueue(msg);return;}
-        try{view.CoreWebView2.PostWebMessageAsJson(Program.Json().Serialize(msg));}
+        try{
+            var codec=Program.Json();codec.MaxJsonLength=Int32.MaxValue;
+            view.CoreWebView2.PostWebMessageAsJson(codec.Serialize(msg));
+        }
         catch(Exception e){Program.Failure(e);}
     }
-    sealed class Query {
+    internal sealed class Query {
         public string op{get;set;}
         public string id{get;set;}
         public string prompt{get;set;}
@@ -231,6 +251,9 @@ namespace MarginReader {
         public string effort{get;set;}
         public string context{get;set;}
         public string state{get;set;}
+        public string thread{get;set;}
+        public string target{get;set;}
+        public int page{get;set;}
     }
     async void Message(object sender,CoreWebView2WebMessageReceivedEventArgs e){
         if(stopping || e.Source!=Page)return;
@@ -250,15 +273,15 @@ namespace MarginReader {
             if(q.op=="reload"){BeginInvoke(new Action(delegate{ReloadView(q.state,q.context=="idle");}));return;}
             if(q.op=="close"){Dismiss();return;}
             if(q.id==null || current==null)return;
-            if(current.key!=q.id){
+            if(current.key!=q.id && !(q.op=="bind" && sources.ContainsKey(q.id))){
                 if(q.op=="send")Post(new{type="error",id=q.id,text="Return to the original PDF to send this message."});
+                else Post(new{type="readError",id=q.id,op=q.op,text="Return to the original PDF and try again."});
                 return;
             }
             CancellationTokenSource cancel;
             if(q.op=="stop"){if(jobs.TryGetValue(q.id,out cancel))cancel.Cancel();return;}
-            if(jobs.ContainsKey(q.id))return;
-            if(q.op=="reset"){sessions.Remove(q.id);return;}
-            if(q.op!="send")return;
+            if(jobs.ContainsKey(q.id) && q.op!="jump")return;
+            if(q.op!="send"){await ReadingAction(q);return;}
             if(!Visible || !IsHost() || !IsCurrent(Native.Title(frame))){
                 Post(new{type="error",id=q.id,text="The PDF changed. Check your selection and try again."});return;
             }
@@ -268,20 +291,31 @@ namespace MarginReader {
             }
             cancel=new CancellationTokenSource();
             jobs[q.id]=cancel;
-            Agent.Reply reply=null;string error=null,session;
-            sessions.TryGetValue(q.id,out session);
+            Agent.Reply reply=null;string error=null;
+            Paper paper;papers.TryGetValue(q.id,out paper);
             IProgress<string> progress=new Progress<string>(delegate(string v){
                 CancellationTokenSource currentJob;
                 if(jobs.TryGetValue(q.id,out currentJob) && currentJob==cancel)Post(new{type="progress",id=q.id,text=v});
             });
             try{
-                reply=await Task.Run(()=>Agent.Answer(doc.file,q.prompt,q.model,q.effort,session,cancel.Token,progress.Report));
-                if(!String.IsNullOrEmpty(reply.session))sessions[q.id]=reply.session;
+                if(paper==null || reads.ContainsKey(q.id) || !await ConfirmDocument(doc,0))
+                    throw new Agent.UserError("Return to this PDF and refresh before sending.");
+                reply=await Task.Run(()=>SendToPaper(paper,q,cancel.Token,progress.Report));
+                StorePassages(q.id,ReadingTurn.Parse(q.prompt).quotes,true);
+                Remember(q.id,paper,paper.Read());
             }catch(OperationCanceledException){error="Stopped.";}
             catch(Exception exc){error=exc is Agent.UserError?exc.Message:"Could not finish the request. Check the Codex CLI and try again.";}
             finally{jobs.Remove(q.id);cancel.Dispose();}
-            if(error==null)Post(new{type="answer",id=q.id,text=reply.text});
-            else Post(new{type="error",id=q.id,text=error});
+            if(error==null)Post(new{type="answer",id=q.id,text=reply.text,thread=reply.session});
+            else{
+                bool stale=false;
+                if(paper!=null)try{
+                    var links=paper.Read();
+                    stale=links.active!=q.thread && q.thread!="" || !paper.Unchanged();
+                    if(!stale)Remember(q.id,paper,links);
+                }catch{stale=true;}
+                Post(new{type="error",id=q.id,text=error,stale=stale});
+            }
             if(!stopping && jobs.Count==0){
                 if(Visible && uiDirty)debounce.Start();
                 if(!Visible)ScheduleRelease();

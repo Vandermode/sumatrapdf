@@ -24,6 +24,11 @@
   <symbol id="i-page" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v6h6M8 13h8m-8 4h5"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a1 1 0 0 0-1-1H6a3 3 0 0 0-3 3v8a1 1 0 0 0 1 1h1"/></symbol>
   <symbol id="i-again" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7m-2-7V5m0 6h6"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.65"/><circle cx="12" cy="12" r="1.65"/><circle cx="19" cy="12" r="1.65"/></g></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="m10 14 4-4m-3.5-3L13 4.5a4.6 4.6 0 0 1 6.5 6.5L17 13.5M7 10.5 4.5 13a4.6 4.6 0 0 0 6.5 6.5l2.5-2.5"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
   <symbol id="i-mark" viewBox="0 0 32 32"><path d="M3.5 6c5.7-.6 10.2 1.3 12.5 4.8C18.2 7.3 22.7 5.4 28.5 6v18c-5.6-.3-9.3.7-12.5 3.3C12.8 24.7 9.2 23.7 3.5 24Z" fill="currentColor" opacity=".18" stroke="none"/><path d="M4 6c5.8-.6 9.4 1.3 12 4.5v16C12.4 23.8 8.7 23 4 23.5Zm24 0c-5.8-.6-9.4 1.3-12 4.5v16c3.6-2.7 7.3-3.5 12-3Z" stroke-width="2"/><path d="M22 10v6l2-1.4 2 1.4v-6" fill="currentColor" stroke="none"/></symbol>
 </svg>
 <main id="app">
@@ -36,7 +41,16 @@
       <button id="close" title="Close panel (Esc)" aria-label="Close panel (Esc)"><svg class="icon"><use href="#i-close"/></svg></button>
     </div>
   </header>
+  <nav class="views" aria-label="Reading thread">
+    <button id="chatTab" aria-pressed="true">Chat</button>
+    <button id="notesTab" aria-pressed="false">Notes <span id="noteCount" hidden></span></button>
+    <button id="openApp" title="Open in Codex" aria-label="Open in Codex"><span>Open in Codex</span><svg class="icon"><use href="#i-external"/></svg></button>
+    <button id="threads" aria-label="Thread options" title="Thread options" aria-expanded="false"><svg class="icon"><use href="#i-dots"/></svg></button>
+  </nav>
+  <div id="sync" role="status" hidden><span></span><button id="retry">Refresh</button></div>
   <div id="scroll">
+    <button id="older" hidden>Show earlier messages</button>
+    <section id="notes" aria-label="Reading notes" hidden></section>
     <section id="welcome">
       <div class="art" aria-hidden="true">
         <svg viewBox="0 0 122 94" xmlns="http://www.w3.org/2000/svg">
@@ -59,6 +73,7 @@
       </div>
       <h1 id="greeting"></h1>
       <div id="hint"><span id="more">Select text and press</span> <kbd>Alt</kbd> <kbd>Q</kbd></div>
+      <p id="savedHint">Your first question starts a chat for this PDF.</p>
     </section>
     <section id="thread" aria-label="Chat about this PDF" aria-live="polite" hidden></section>
   </div>

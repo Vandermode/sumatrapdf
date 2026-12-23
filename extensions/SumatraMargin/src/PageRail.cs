@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
+using System.Text.RegularExpressions;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
@@ -81,6 +84,16 @@ namespace MarginReader {
     [StructLayout(LayoutKind.Sequential)]struct CopyData { public IntPtr code; public int size; public IntPtr data; }
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr SendMessageTimeout(IntPtr h,int m,IntPtr wp,ref CopyData copy,uint flags,uint timeout,out IntPtr answer);
     readonly IntPtr frame;
+    readonly HashSet<int> notes=new HashSet<int>();
+    public Action<int> NotesClicked;
+    public string Document {get{return file;}}
+    public int CurrentPage {get{return page;}}
+    public void SetNotes(string path,IEnumerable<int> pages){
+        if(!String.Equals(file,path,StringComparison.OrdinalIgnoreCase))return;
+        notes.Clear();
+        foreach(int p in pages)if(p>0 && p<=count)notes.Add(p);
+        Invalidate();
+    }
     readonly int pid;
     readonly Timer hoverDelay=new Timer();
     readonly PageCard card=new PageCard();
@@ -112,7 +125,7 @@ namespace MarginReader {
     }
     int Dip(int n){return Math.Max(1,(int)Math.Round(n*scale));}
     public void ClearDocument(){
-        file="";title="";page=count=0;
+        file="";title="";page=count=0;notes.Clear();
         if(cached!=null){cached.Dispose();cached=null;}
         SuspendRail();
     }
@@ -135,7 +148,7 @@ namespace MarginReader {
         int span=(int)Math.Min(available,Math.Round((count-1d)*style.spacing*scale));
         // Very long PDFs keep one continuous page scale with a bounded number of marks.
         int total=Math.Min(count,1+(int)Math.Floor(span/(5.0*scale)));
-        var place=new Rectangle(r.Left+Dip(1),r.Top+top-margin,Dip(21),span+margin*2+1);
+        var place=new Rectangle(r.Left+Dip(1),r.Top+top-margin,Dip(notes.Count==0?21:34),span+margin*2+1);
         if(Bounds!=place || r!=area || ticks!=total){area=r;ticks=total;LeavePage();Bounds=place;Invalidate();}
         if(!Visible)Show(new Owner(frame));
     }
@@ -145,7 +158,7 @@ namespace MarginReader {
         return 1+(int)Math.Round(Math.Min(1d,Math.Max(0d,fraction))*(count-1));
     }
     void Mark(Graphics g,int y,int len,Color color){
-        int w=Dip(len),h=Dip(style.thickness),x=(Width-w)/2;
+        int w=Dip(len),h=Dip(style.thickness),x=Width-(Dip(21)+w)/2;
         using(var brush=new SolidBrush(color))g.FillRectangle(brush,x,y-h/2,w,h);
     }
     protected override void OnPaint(PaintEventArgs e){
@@ -160,6 +173,37 @@ namespace MarginReader {
         }
         Mark(g,active,style.activeLength,RailColors.Read(colors.active));
         if(over>0)Mark(g,hot,style.activeLength,RailColors.Read(colors.hover));
+        if(notes.Count==0)return;
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        int x=Dip(8),d=Dip(3);
+        using(var ink=new SolidBrush(RailColors.Read(colors.hover))){
+            var drawn=new HashSet<int>();
+            foreach(int p in notes){
+                int y=Pos(p,count);
+                if(!drawn.Add(y) || (notes.Contains(page) && Math.Abs(y-active)<Dip(9)))continue;
+                g.FillEllipse(ink,x-d,y-d,d*2,d*2);
+            }
+            // A small speech bubble replaces the dot for the current page.
+            if(notes.Contains(page)){
+                int w=Dip(6),h=Dip(5);
+                g.FillEllipse(ink,x-w,active-h,2*w,2*h);
+                g.FillPolygon(ink,new[]{new Point(x-d,active),new Point(x-h,active+w),new Point(x+d,active+d)});
+                using(var fill=new SolidBrush(BackColor)){
+                    int a=Dip(1);
+                    for(int i=-1;i<=1;i++)g.FillEllipse(fill,x+i*d-a,active-a,2*a,2*a);
+                }
+            }
+        }
+    }
+    int NoteAt(int x,int y){
+        if(notes.Count==0 || x>Dip(15))return 0;
+        if(notes.Contains(page) && Math.Abs(y-Pos(page,count))<=Dip(6))return page;
+        int best=0,dist=Dip(5)+1;
+        foreach(int p in notes){
+            int delta=Math.Abs(y-Pos(p,count));
+            if(delta<dist){best=p;dist=delta;}
+        }
+        return best;
     }
     void LeavePage(){
         if(over==0 && !card.Visible && !hoverDelay.Enabled)return;
@@ -169,7 +213,9 @@ namespace MarginReader {
         if(p==over || count==0)return;
         version++;over=p;hoverDelay.Stop();card.Hide();card.Picture=null;Invalidate();hoverDelay.Start();
     }
-    protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);Hover(At(e.Y));}
+    protected override void OnMouseMove(MouseEventArgs e){
+        base.OnMouseMove(e);int note=NoteAt(e.X,e.Y);Hover(note>0?note:At(e.Y));
+    }
     protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);LeavePage();}
     protected override void OnMouseWheel(MouseEventArgs e){
         base.OnMouseWheel(e);wheel+=e.Delta;
@@ -183,19 +229,35 @@ namespace MarginReader {
     protected override void OnMouseClick(MouseEventArgs e){
         base.OnMouseClick(e);
         if(e.Button!=MouseButtons.Left || !Valid())return;
+        int note=NoteAt(e.X,e.Y);
+        if(note>0 && NotesClicked!=null){LeavePage();NotesClicked(note);return;}
         int p=over>0?over:At(e.Y);
-        if(p<1 || p>count)return;
-        var arg="[GotoPage(\""+file+"\","+p+")]";
+        if(p>=1 && p<=count && Navigate(frame,file,p,null)){page=p;Invalidate();}
+        LeavePage();
+    }
+    internal static string SearchTerm(string text){
+        if(String.IsNullOrWhiteSpace(text))return "";
+        // GotoPageWord uses raw DDE quoted strings, with no escape syntax. Never pass a
+        // quote or a control character. A short first line also works for cross-page text.
+        var lines=Regex.Split(text.Trim(),"[\"\\r\\n\\x00-\\x1f]+");
+        string term=lines.FirstOrDefault(s=>s.Trim().Length>=6)??lines[0];
+        term=Regex.Replace(term.Trim(),@"\s+"," ");
+        if(term.Length>240)term=term.Substring(0,240).TrimEnd();
+        return term;
+    }
+    internal static bool Navigate(IntPtr frame,string file,int p,string quote){
+        if(p<=0 || String.IsNullOrEmpty(file) || file.IndexOfAny(new[]{'"','\r','\n','\0'})>=0)return false;
+        string term=SearchTerm(quote);
+        string arg=term==""?"[GotoPage(\""+file+"\","+p+")]":"[GotoPageWord(\""+file+"\","+p+",\""+term+"\")]";
         var info=new CopyData{code=new IntPtr(0x44646557),size=(arg.Length+1)*2,data=Marshal.StringToHGlobalUni(arg)};
         try{
             IntPtr result;
             // Sumatra requires a null wParam for this documented command channel.
-            if(SendMessageTimeout(frame,0x4A,IntPtr.Zero,ref info,0x22,750,out result)!=IntPtr.Zero && result!=IntPtr.Zero){page=p;Invalidate();}
+            return SendMessageTimeout(frame,0x4A,IntPtr.Zero,ref info,0x22,750,out result)!=IntPtr.Zero && result!=IntPtr.Zero;
         }finally{Marshal.FreeHGlobal(info.data);}
-        LeavePage();
     }
     void Display(Bitmap image){
-        card.Picture=image;card.Label="Page "+over+" of "+count;card.Pad=Dip(7);card.Footer=Dip(29);
+        card.Picture=image;card.Label=notes.Contains(over)?"Page "+over+"  ·  View notes":"Page "+over+" of "+count;card.Pad=Dip(7);card.Footer=Dip(29);
         int maxH=Math.Min(Dip(204),area.Height-2*card.Pad-card.Footer-Dip(12));
         int maxW=Math.Min(Dip(158),area.Width-Width-2*card.Pad-Dip(12));
         int w=maxW,h=0;
