@@ -107,16 +107,17 @@ namespace MarginReader {
                 // Some CLI versions start a fresh chat when resume cannot find the old one.
                 using(var history=new CodexHistory(stop))history.Verify(previous.id);
             }
-            bool mention=previous==null || previous.pathKey!=paper.pathKey;
             var pages=ReadingTurn.Parse(q.prompt).Pages().ToArray();
             paper.Verify();stop.ThrowIfCancellationRequested();
+            string reference=paper.ReferenceKey;
+            bool mention=previous==null || previous.pathKey!=reference;
             var reply=Agent.Answer(paper.file,q.prompt,q.model,q.effort,links.active,mention,stop,progress,delegate(string thread){
                 // The link survives cancellation, closing the reader, and an interrupted first answer.
                 if(previous==null){links.Select(thread);paper.Save(links);}
             });
             var entry=links.Select(reply.session);
             entry.pages=entry.pages.Concat(pages).Distinct().OrderBy(p=>p).ToArray();
-            entry.pathKey=paper.pathKey;paper.Save(links);
+            entry.pathKey=reference;paper.Save(links);
             return reply;
         }
     }
@@ -186,7 +187,8 @@ namespace MarginReader {
             }
             if(paper==null)throw new Agent.UserError("Refresh this PDF to reconnect the chat.");
             if(q.op=="open" || q.op=="export" || q.op=="earlier"){
-                paper.Verify();
+                await Task.Run(()=>paper.Verify());
+                if(stopping || current==null || current.key!=q.id){Post(new{type="done",id=q.id});return;}
                 if(q.op=="open"){
                     paper.Read().Check(q.thread);
                     Process.Start(new ProcessStartInfo("codex://threads/"+Paper.ThreadId(q.thread)){UseShellExecute=true});

@@ -10,6 +10,8 @@ Each PDF opens its own Codex conversation. Select a passage to ask about it, the
 4. A teal dot on the left page scale opens the notes for that page. A speech bubble beside a matching passage opens its discussion. Turning a page normally leaves your chat position alone.
 5. Use **Open in Codex** to continue in the desktop app. The panel refreshes when you return. Use **… → Refresh from Codex** to pick up edits made elsewhere.
 
+**Save highlights and comments as usual.** Press **Ctrl+S** in SumatraPDF and keep asking questions in the same thread. Reopening, renaming or copying the annotated PDF preserves the selected chat, earlier chats and page notes. Saving the PDF alone sends nothing to Codex.
+
 ![Reading notes grouped by page in the companion](examples/Reading-notes.png)
 
 **New chat** keeps previous threads and the unsent draft. Use **…** to switch back, **Link existing chat…** to paste a local Codex thread ID or a [desktop link](https://learn.chatgpt.com/docs/app/commands), and **Export Markdown…** to save the full current conversation with its quotations and a link to Codex. For sessions created before this feature, use **Link chat → Find earlier chats for this PDF**. This searches the companion's CLI working directory for the exact original file path. If the file has since moved, use the thread ID instead.
@@ -87,13 +89,17 @@ The built-in **View > AI Chat** is separate. An existing window may retain its p
 
 ## What goes to Codex
 
-Adding a quotation never sends a question. On send, the companion supplies the question and quoted passages with their page numbers. The first turn includes an `@` reference to the original PDF path. A new reference is supplied when the path changes or you link an existing session for the first time. The CLI can inspect the original document as needed. This does not upload every page as an API file input.
+Adding a quotation never sends a question. On send, the companion supplies the question and quoted passages with their page numbers. The first turn includes an `@` reference to the original PDF path. The next message includes the reference again after a save, a move or the first link to an existing session. The CLI can inspect the original document as needed. This does not upload every page as an API file input.
 
 Questions use [Codex CLI](https://learn.chatgpt.com/docs/non-interactive-mode) with a read-only sandbox and an explicit thread ID for follow-ups. No custom system prompt, document retrieval pipeline or replayed transcript is added. The CLI may send file paths, quotations and document content to the model provider.
 
 The [Codex app server](https://learn.chatgpt.com/docs/app-server) reads saved history on demand through a short-lived local process. The panel opens the newest 16 turns first. Notes and export can read older turns. Only user messages and assistant replies are shown. Opening the panel, paging through history and exporting notes do not submit questions.
 
-Links are stored in `%LOCALAPPDATA%\SumatraMargin\Current\Papers`, scoped to the local Codex home. The link files contain thread IDs, path hashes, timestamps and marked page numbers. A SHA-256 digest of the file contents allows byte-identical copies and renamed files to share a thread. A changed PDF gets a separate identity. Use **Link existing chat…** to reconnect a revised copy. The companion never writes annotations into the PDF.
+Links are stored in `%LOCALAPPDATA%\SumatraMargin\Current\Papers`, scoped to the local Codex home. The link files contain thread IDs, path hashes, timestamps and marked page numbers. The companion never writes annotations into the PDF.
+
+The installed SumatraPDF tool computes a local page fingerprint with the companion. It streams the page contents, resources, dimensions and rotation in small batches for hashing. Ordinary PDF annotations and document metadata are excluded. Different annotated copies of the same pages share a conversation. Replacing the text or images, changing the page order, or flattening annotations into the page can create a separate identity. If the tool cannot read a PDF, for example because it needs a password, identity falls back to the exact file bytes. Use **… → Link existing chat…** to reconnect a revised copy.
+
+On upgrade, an existing link for the exact file is carried over. For PDFs up to 32 MiB, the companion also checks up to four recent SumatraPDF incremental saves in the last MiB. It recovers a previous link only when the original bytes match the saved fingerprint and the pages match the open document. This recovery limit only applies to links created by the older, byte-based version.
 
 Codex owns the conversation and its retention. Closing the viewer discards unsent drafts. Deleting a thread in Codex can make its notes unavailable, so export important conversations. If a linked thread cannot be opened, the panel offers a refresh, a different link or an explicit new chat. It never silently replaces the saved association.
 
@@ -138,4 +144,4 @@ Settings updates create local backups under `%LOCALAPPDATA%\SumatraPDF-Backups`.
 
 `tests/Figures.ps1` checks the generated PNGs and crop boundaries against two synthetic documents, including side-by-side plots, stacked figures, several panels sharing one caption, raster images, vector art, labels, and negative controls.
 
-`tests/Threads.ps1` runs offline checks for file identity, cross-window locking, preserved links, quotation parsing and Markdown export. With Playwright installed, `node tests/Threads.cjs` checks the headless interface using synthetic messages. Set `CHROME_EXE` to use an existing Chromium executable.
+`tests/Threads.ps1` runs offline checks for file identity, cross-window locking, quotation parsing and Markdown export. With the SumatraPDF tool installed, it also tests legacy links, saved highlights, comments, ink, removal of annotations and replacement of page contents. With Playwright installed, `node tests/Threads.cjs` checks the headless interface using synthetic messages. Set `CHROME_EXE` to use an existing Chromium executable.

@@ -10,7 +10,7 @@ try {
     $wpf=Join-Path (Split-Path -LiteralPath $compiler) 'WPF'
     foreach($lib in 'UIAutomationClient.dll','UIAutomationTypes.dll','WindowsBase.dll'){$flags+='/r:'+(Join-Path $wpf $lib)}
     $files=@('src\Reader.cs','src\ReaderLink.cs','src\PageRail.cs','src\Panel.cs','src\Live.cs','src\Agent.cs',
-        'src\FigureRender.cs','src\FigureHover.cs','src\Paper.cs','src\CodexHistory.cs','src\ThreadPanel.cs','src\PassagePins.cs')
+        'src\FigureRender.cs','src\FigureHover.cs','src\Paper.cs','src\PageIdentity.cs','src\CodexHistory.cs','src\ThreadPanel.cs','src\PassagePins.cs')
     if (Test-Path 'ui\margin.ico') {$flags+='/win32icon:ui\margin.ico'}
     & $compiler @flags @files
     if ($LASTEXITCODE -ne 0){throw 'Build failed'}

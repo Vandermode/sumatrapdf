@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 
 namespace MarginReader {
@@ -34,7 +33,23 @@ namespace MarginReader {
  }
  internal sealed class Paper {
     public readonly string file,key,pathKey;
-    readonly long size,modified;
+    sealed class Revision {
+        public readonly long size,modified;
+        public Revision(string file){
+            var f=new FileInfo(file);
+            if(!f.Exists)throw new Agent.UserError("The PDF is unavailable. Reopen it to continue.");
+            size=f.Length;modified=f.LastWriteTimeUtc.Ticks;
+        }
+        public bool Matches(string file){
+            var f=new FileInfo(file);
+            return f.Exists && f.Length==size && f.LastWriteTimeUtc.Ticks==modified;
+        }
+    }
+    volatile Revision revision;
+    // Refer to the saved file again on the first follow-up after an edit or move.
+    public string ReferenceKey {
+        get{var v=revision;return Source.Digest(pathKey+"/"+v.size+"/"+v.modified);}
+    }
     readonly string directory;
     internal string Index {get{return Path.Combine(directory,key+".json");}}
     public static string ThreadId(string input){
@@ -48,22 +63,41 @@ namespace MarginReader {
     public Paper(string path){
         var f=new FileInfo(path);
         if(!f.Exists || !f.Extension.Equals(".pdf",StringComparison.OrdinalIgnoreCase))throw new Agent.UserError("Reopen the PDF to connect it.");
-        file=f.FullName;size=f.Length;modified=f.LastWriteTimeUtc.Ticks;
+        file=f.FullName;
         pathKey=Source.Digest(file);
         directory=Path.Combine(Program.Data,"Papers",Source.Digest(Agent.ModelHome));
-        // Stream content on a worker. A move or a byte-for-byte copy keeps the same notebook.
-        using(var sha=SHA256.Create())
-        using(var bytes=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,131072,FileOptions.SequentialScan)){
-            key=BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","");
+        Revision stamp;
+        key=Identify(out stamp);
+        revision=stamp;
+        AdoptLegacyLink();
+    }
+    string Identify(out Revision stamp){
+        // Some editors replace the file atomically. Never index a half-written revision.
+        for(int attempt=0;attempt<3;attempt++){
+            stamp=new Revision(file);
+            string identity=PageIdentity.Pages(file)??PageIdentity.Exact(file);
+            if(stamp.Matches(file))return identity;
         }
-        Verify();
+        throw new Agent.UserError("The PDF is still being saved. Try again in a moment.");
     }
-    public bool Unchanged(){
-        var f=new FileInfo(file);
-        return f.Exists && f.Length==size && f.LastWriteTimeUtc.Ticks==modified;
+    void AdoptLegacyLink(){
+        // Earlier versions keyed links by all the file bytes. Migrate only a verified
+        // exact match, preserving every linked thread and leaving the old file intact.
+        if(!key.StartsWith(PageIdentity.Prefix,StringComparison.Ordinal) || File.Exists(Index) || !Directory.Exists(directory))return;
+        if(!Directory.EnumerateFiles(directory,"*.json").Any(p=>Path.GetFileNameWithoutExtension(p).Length==64))return;
+        string legacy=PageIdentity.LegacyIndex(file,directory,key);
+        if(legacy==null || !Unchanged())return;
+        using(Lock()){
+            if(!File.Exists(Index))Save(ReadFile(legacy));
+        }
     }
+    public bool Unchanged(){return revision.Matches(file);}
     public void Verify(){
-        if(!Unchanged())throw new Agent.UserError("The PDF changed. Refresh its chat before continuing.");
+        if(Unchanged())return;
+        // A Ctrl+S in the already-open reader must be as safe as a cold reopen.
+        Revision saved;
+        if(Identify(out saved)!=key)throw new Agent.UserError("The PDF pages changed. Refresh to open this version's chat.");
+        revision=saved;
     }
     // The OS releases the per-content lock even if the panel exits during a request.
     public FileStream Lock(){
@@ -76,9 +110,10 @@ namespace MarginReader {
            links.threads.Any(t=>t==null || t.id!=ThreadId(t.id) || t.pages==null || t.pages.Any(p=>p<1 || p>10000000)) ||
            (links.active!="" && links.Find(links.active)==null))throw new InvalidDataException();
     }
-    public Links Read(){
+    public Links Read(){return ReadFile(Index);}
+    static Links ReadFile(string path){
         try{
-            using(var f=new FileStream(Index,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
+            using(var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
             using(var text=new StreamReader(f,Encoding.UTF8)){
                 var links=Program.Json().Deserialize<Links>(text.ReadToEnd());
                 Validate(links);return links;

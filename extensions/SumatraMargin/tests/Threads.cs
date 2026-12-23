@@ -14,9 +14,57 @@ namespace MarginReader {
         try{f();}catch(Agent.UserError){return;}
         throw new InvalidOperationException(label);
     }
+    static void AnnotationSaves(){
+        string root=Program.Data,live=Path.Combine(root,"paper saved 在线.pdf");
+        File.Copy(Path.Combine(root,"original.pdf"),live);
+        var doc=new Paper(live);
+        Check(doc.key.StartsWith(PageIdentity.Prefix),"use the page identity");
+        string id=Guid.NewGuid().ToString("D");
+        var links=new Links();links.Select(Guid.NewGuid().ToString("D"));links.Select(id).pages=new[]{1,2};
+        string prior=Path.Combine(Path.GetDirectoryName(doc.Index),PageIdentity.Exact(live)+".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(prior));
+        File.WriteAllText(prior,Program.Json().Serialize(links));
+        // The first open after upgrading may already include multiple edits.
+        // Use an isolated link directory so we also exercise exact migration below.
+        Program.Data=Path.Combine(root,"after-save");
+        try{
+            var changed=new Paper(Path.Combine(root,"replacement.pdf"));
+            string dir=Path.GetDirectoryName(changed.Index);
+            Directory.CreateDirectory(dir);
+            File.Copy(prior,Path.Combine(dir,Path.GetFileName(prior)));
+            Check(new Paper(changed.file).Read().active=="","reject a matching prefix with edited page contents");
+            var annotated=new Paper(Path.Combine(root,"comment.pdf"));
+            Check(annotated.key==doc.key && annotated.Read().active==id && annotated.Read().threads.Count==2,
+                  "recover the original link after two incremental annotation saves");
+        }finally{Program.Data=root;}
+        doc=new Paper(live);
+        Check(doc.Read().active==id && doc.Read().threads.Count==2,"adopt an original byte-hash link");
+        foreach(string change in new[]{"highlight","comment","markup","rewrite"}){
+            string reference=doc.ReferenceKey;
+            File.Copy(Path.Combine(root,change+".pdf"),live,true);
+            doc.Verify();
+            Check(doc.Unchanged() && doc.ReferenceKey!=reference,"refresh file reference after "+change);
+            var reopened=new Paper(live);
+            Check(reopened.key==doc.key && reopened.Read().active==id && reopened.Read().threads.Count==2,"preserve old chats on "+change);
+            Check(reopened.Read().Find(id).pages.SequenceEqual(new[]{1,2}),"retain notes after "+change);
+            using(doc.Lock())Reject(()=>{using(reopened.Lock()){}},"same lock across saves");
+        }
+        var copy=Path.Combine(root,"moved.pdf");
+        File.Copy(live,copy);
+        Check(new Paper(copy).Read().active==id,"relocated annotated PDF");
+        foreach(string update in new[]{"replacement","shorter"}){
+            File.Copy(Path.Combine(root,update+".pdf"),live,true);
+            Reject(()=>doc.Verify(),"reject changed pages on "+update);
+            Check(new Paper(live).Read().active=="","isolate changed document on "+update);
+        }
+        Check(new Paper(copy).Read().active==id,"preserve the original book");
+        Console.WriteLine("PASS  Old links, highlight, sticky note, underline, ink, free text, rewrite, hot save, rename and page edits");
+    }
     static void Main(string[] args){
-        if(args.Length!=1 || !Path.GetFileName(args[0]).StartsWith("private-"))throw new InvalidOperationException();
+        if(args.Length!=2 || !Path.GetFileName(args[0]).StartsWith("private-"))throw new InvalidOperationException();
         Program.Data=Path.GetFullPath(args[0]);
+        Program.Home=Path.GetFullPath(args[1]);
+        if(File.Exists(Path.Combine(Program.Data,"original.pdf")))AnnotationSaves();
         Directory.CreateDirectory(Program.Data);
         string file=Path.Combine(Program.Data,"read.pdf"),other=Path.Combine(Program.Data,"relocated.pdf");
         File.WriteAllText(file,"%PDF-1.7\nSynthetic fixture\n%%EOF");

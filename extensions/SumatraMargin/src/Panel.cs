@@ -128,7 +128,9 @@ namespace MarginReader {
         if(!Visible){
             var focus=Native.GetForegroundWindow();
             if(focus!=IntPtr.Zero && Native.Pid(focus)!=pid && focus!=Handle)requested=false;
-            if(!requested && Native.Pid(focus)!=pid)return;
+            // Reloading a saved PDF can briefly destroy the dock or clear the foreground.
+            // Reattach to the reader's visible dock without activating the panel.
+            if(!requested && Native.Pid(focus)!=pid && !(focus==IntPtr.Zero && slot!=IntPtr.Zero && activeDocs.Contains(current.key)))return;
             Show(new Owner(frame));
         }
         if(requested){
@@ -179,6 +181,10 @@ namespace MarginReader {
                         active=false;Hide();
                     }
                     return;
+                }
+                // Saving can also update the caption. DDE has just confirmed the full path.
+                if(activeDocs.Contains(current.key) && !IsCurrent(title)){
+                    current.title=title;sources[current.key].title=title;byTitle[title]=current.key;
                 }
                 if(!active && activeDocs.Contains(current.key) && IsCurrent(title))active=true;
                 if(!active || !IsCurrent(title))return;

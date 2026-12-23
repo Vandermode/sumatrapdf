@@ -5,7 +5,7 @@ $reader=Join-Path $env:ProgramFiles 'SumatraPDF\SumatraPDF.exe'
 if(!(Test-Path -LiteralPath $reader -PathType Leaf)){throw 'SumatraPDF is not installed in Program Files.'}
 if([Diagnostics.FileVersionInfo]::GetVersionInfo($reader).FileVersion -ne '3.7.0.26039'){throw 'This package was tested with SumatraPDF 3.7.0.26039. Check the native command IDs for this build.'}
 $required=@('Margin.exe','ReaderStyle.ps1','Integrate.ps1','reader.json','ui\margin.css','ui\margin.js','ui\index.html','ui\rail.json','src\PageRail.cs','Restore-Dependencies.ps1','Set-CitationHover.ps1','ui\vendor\katex.min.js','ui\vendor\markdown-it.min.js')
-$required+=@('src\FigureHover.cs','src\FigureRender.cs','src\Paper.cs','src\CodexHistory.cs','src\ThreadPanel.cs','src\PassagePins.cs','ui\figures.json','ui\figure-preview.js')
+$required+=@('src\FigureHover.cs','src\FigureRender.cs','src\Paper.cs','src\PageIdentity.cs','ui\paper-identity.js','src\CodexHistory.cs','src\ThreadPanel.cs','src\PassagePins.cs','ui\figures.json','ui\figure-preview.js')
 foreach($rel in $required){if(!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $rel) -PathType Leaf)){throw "Missing: $rel"}}
 foreach($rel in 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll'){
     $sig=Get-AuthenticodeSignature -LiteralPath (Join-Path $PSScriptRoot $rel)

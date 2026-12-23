@@ -18,7 +18,13 @@ try {
     $exe=Join-Path $dir 'Threads.exe'
     & $cc /nologo /target:exe /platform:x64 /codepage:65001 /main:MarginReader.ThreadTests "/out:$exe" @ref @sources
     if($LASTEXITCODE -ne 0){throw 'Thread tests did not compile.'}
-    & $exe $dir
+    $tool=Join-Path $env:ProgramFiles 'SumatraPDF\sumatrapdf-tool.exe'
+    if(Test-Path -LiteralPath $tool -PathType Leaf){
+        Copy-Item -LiteralPath (Join-Path $root 'examples\Figure-hover.pdf') -Destination (Join-Path $dir 'original.pdf')
+        & $tool run (Join-Path $PSScriptRoot 'AnnotationSaves.js') (Join-Path $dir 'original.pdf') $dir
+        if($LASTEXITCODE -ne 0){throw 'Failed to build local annotation fixtures.'}
+    }else{Write-Warning 'SumatraPDF tool unavailable. Skipping annotation round trips.'}
+    & $exe $dir $root
     if($LASTEXITCODE -ne 0){throw 'Thread tests failed.'}
 } finally {
     $target=[IO.Path]::GetFullPath($dir)
